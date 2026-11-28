@@ -3,6 +3,7 @@ import {
   fromDisplayWeight,
   kgToLb,
   lbToKg,
+  parseWeightInput,
   toDisplayWeight,
   unitLabel,
   weightBounds,
@@ -52,5 +53,22 @@ describe('units', () => {
   it('labels units', () => {
     expect(unitLabel('lb')).toBe('lb');
     expect(unitLabel('kg')).toBe('kg');
+  });
+
+  it('parses typed weight to the display granularity, clamped', () => {
+    const lbB = { min: 0, max: 2000 };
+    expect(parseWeightInput('137', 'lb', lbB)).toBe(137);
+    expect(parseWeightInput('137.6', 'lb', lbB)).toBe(138); // lb → whole
+    expect(parseWeightInput(' 60 ', 'lb', lbB)).toBe(60); // trims
+    expect(parseWeightInput('42.3', 'kg')).toBe(42.5); // kg → nearest 0.5
+    expect(parseWeightInput('-10', 'lb', lbB)).toBe(0); // clamp low
+    expect(parseWeightInput('99999', 'lb', lbB)).toBe(2000); // clamp high
+  });
+
+  it('rejects blank / non-numeric typed weight as null', () => {
+    expect(parseWeightInput('', 'lb')).toBeNull();
+    expect(parseWeightInput('   ', 'lb')).toBeNull();
+    expect(parseWeightInput('abc', 'lb')).toBeNull();
+    expect(parseWeightInput(null, 'lb')).toBeNull();
   });
 });

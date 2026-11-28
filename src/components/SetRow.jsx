@@ -26,6 +26,7 @@ import { weightStepsToAdd } from '@/lib/planProgress';
 import { useSettings } from '@/hooks/SettingsProvider';
 import {
   fromDisplayWeight,
+  parseWeightInput,
   toDisplayWeight,
   unitLabel,
   weightBounds,
@@ -68,6 +69,8 @@ export function SetRow({ set, onChange, onDelete, index, planExercise, readOnly 
         active={activeField === 'weight'}
         onActivate={() => toggleField('weight')}
         onChange={(v) => onChange({ weight: fromDisplayWeight(v, unit) })}
+        parse={(raw) => parseWeightInput(raw, unit, wBounds)}
+        onForceOpen={() => setActiveField('weight')}
         readOnly={readOnly}
       />
       <EditableStat

@@ -5,6 +5,8 @@
 // displayed value back to lb before storing. Values the user doesn't touch keep
 // their exact stored lb — display is a derived, rounded view (no drift).
 
+import { clamp } from '@/lib/clamp';
+
 export const UNITS = ['lb', 'kg'];
 const LB_PER_KG = 2.20462262;
 
@@ -47,4 +49,16 @@ export function weightBounds(lbBounds, unit) {
 
 export function unitLabel(unit) {
   return unit === 'kg' ? 'kg' : 'lb';
+}
+
+// Parse a typed weight string (in the chosen display unit) into a clamped
+// display-unit number, matching the display granularity (whole lb / 0.5 kg).
+// Returns null for blank or non-numeric input so the caller can ignore it.
+// `bounds` is the display-unit {min,max} (from weightBounds); omit to skip clamping.
+export function parseWeightInput(raw, unit, bounds) {
+  if (raw == null) return null;
+  const n = Number(String(raw).trim());
+  if (String(raw).trim() === '' || !Number.isFinite(n)) return null;
+  const rounded = unit === 'kg' ? Math.round(n * 2) / 2 : Math.round(n);
+  return clamp(rounded, bounds?.min, bounds?.max);
 }
