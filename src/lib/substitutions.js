@@ -78,7 +78,7 @@ export const SUBSTITUTION_GROUPS = [
   // Single-arm row — machine / cable / dumbbell (unilateral horizontal pull).
   ['Single arm machine row', 'Single-Arm Cable Row', 'One Arm Dumbbell Row'],
   // Flat chest fly — machine / dumbbell / cable (fly pattern, NOT a press).
-  ['Chest fly', 'Dumbbell Fly', 'Cable Fly'],
+  ['Machine chest fly', 'Dumbbell Fly', 'Cable Fly'],
 ];
 
 // Lowercase, trim, collapse internal whitespace. Keeps matching robust to casing
