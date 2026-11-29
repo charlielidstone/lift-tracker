@@ -14,9 +14,12 @@ const AuthContext = createContext({
   user: null,
   session: null,
   loading: true,
+  recovery: false,
   signIn: async () => {},
   signUp: async () => {},
   signOut: async () => {},
+  resetPasswordForEmail: async () => {},
+  updatePassword: async () => {},
 });
 
 // How long to wait for supabase.auth.getSession() before falling back to the
@@ -27,6 +30,9 @@ const AUTH_INIT_TIMEOUT_MS = 2000;
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+  // True after the user arrives via a password-reset email link (Supabase fires a
+  // PASSWORD_RECOVERY event). The app then shows the set-new-password screen.
+  const [recovery, setRecovery] = useState(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -61,7 +67,9 @@ export function AuthProvider({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, s) => {
       // Reflect later auth changes (login/logout/refresh); don't gate loading.
-      if (mounted) setSession(s);
+      if (!mounted) return;
+      if (_event === 'PASSWORD_RECOVERY') setRecovery(true);
+      setSession(s);
     });
 
     return () => {
@@ -89,13 +97,33 @@ export function AuthProvider({ children }) {
     if (error) throw error;
   };
 
+  // Send a password-reset email. The link returns the user to the app, where
+  // Supabase fires PASSWORD_RECOVERY and we show the set-new-password screen.
+  const resetPasswordForEmail = async (email) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) throw error;
+  };
+
+  // Set a new password for the user in the active (recovery) session, then leave
+  // recovery mode so the app proceeds normally.
+  const updatePassword = async (password) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    setRecovery(false);
+  };
+
   const value = {
     user: session?.user ?? null,
     session,
     loading,
+    recovery,
     signIn,
     signUp,
     signOut,
+    resetPasswordForEmail,
+    updatePassword,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -9,6 +9,7 @@ import { ProgressView } from './components/ProgressView';
 import { SettingsView } from './components/SettingsView';
 import { BottomNav } from './components/BottomNav';
 import { Login } from './components/Login';
+import { ResetPassword } from './components/ResetPassword';
 import { Button } from '@/components/ui/button';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { WorkoutProvider } from '@/hooks/WorkoutProvider';
@@ -107,7 +108,13 @@ function MainApp() {
 
 // Gate: when REQUIRE_AUTH is on, show Login until there's a session.
 function Gate() {
-  const { user, loading } = useAuth();
+  const { user, loading, recovery } = useAuth();
+
+  // A password-reset link always takes priority: let the user set a new password
+  // regardless of the REQUIRE_AUTH flag.
+  if (recovery) {
+    return <ResetPassword />;
+  }
 
   if (REQUIRE_AUTH) {
     if (loading) {
