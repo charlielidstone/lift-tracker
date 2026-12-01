@@ -66,10 +66,8 @@ export const SUBSTITUTION_GROUPS = [
   [
     'Lateral Raise',
     'Dumbbell lateral raise',
-    'Cable Lateral Raise',
-    'Cable Lat Raises',
+    'Cable Lat Raise',
     'Machine Lateral Raise',
-    'Single arm cable lat raise',
   ],
   // Tricep pushdown — bar / rope / straight-bar cable.
   ['Tricep Pushdown', 'Rope Tricep Pushdown', 'Straight bar cable tricep pushdown'],

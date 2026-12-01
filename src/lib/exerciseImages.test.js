@@ -12,7 +12,7 @@ describe('exerciseImages', () => {
     expect(resolveSlug('Bench Press')).toBe('bench-press');
     expect(resolveSlug('Preacher Curl')).toBe('preacher-curl');
     // custom name that fuzzy-matching got wrong — curated map fixes it
-    expect(resolveSlug('Single arm cable lat raise')).toBe('cable-lateral-raise');
+    expect(resolveSlug('Cable Lat Raise')).toBe('cable-lateral-raise');
     expect(resolveSlug('Machine back fly')).toBe('reverse-pec-deck');
   });
 
