@@ -34,10 +34,11 @@ describe('schedule basics', () => {
     expect(normalizeSchedule(null)).toEqual(emptySchedule());
     expect(emptySchedule()).toHaveLength(7);
   });
-  it('weekStart returns the Monday', () => {
-    expect(weekStart('2026-10-07')).toBe('2026-10-05'); // Wed → Mon
-    expect(weekStart('2026-10-05')).toBe('2026-10-05'); // Mon → Mon
-    expect(weekStart('2026-10-11')).toBe('2026-10-05'); // Sun → Mon
+  it('weekStart returns the Sunday (training week leads with Sunday Push)', () => {
+    expect(weekStart('2026-10-07')).toBe('2026-10-04'); // Wed → Sun
+    expect(weekStart('2026-10-04')).toBe('2026-10-04'); // Sun → Sun
+    expect(weekStart('2026-10-10')).toBe('2026-10-04'); // Sat → Sun
+    expect(weekStart('2026-10-11')).toBe('2026-10-11'); // next Sun → itself
   });
   it('scheduledType reads the weekday slot', () => {
     expect(scheduledType(sched, '2026-10-05')).toBe('Push'); // Mon
