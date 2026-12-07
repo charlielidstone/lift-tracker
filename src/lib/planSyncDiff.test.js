@@ -6,6 +6,9 @@ import {
   rowsToSnapshot,
   diffPlanOps,
   hasPendingPlanOps,
+  countPlanExercises,
+  isPlanWipe,
+  wouldDropLocalPlanExercises,
 } from './planSyncDiff';
 
 const plan = (over = {}) => ({
@@ -122,5 +125,54 @@ describe('hasPendingPlanOps', () => {
   });
   it('is true when there are un-synced edits', () => {
     expect(hasPendingPlanOps(snapshotPlans([plan()]), snapshotPlans([]))).toBe(true);
+  });
+});
+
+
+describe('countPlanExercises', () => {
+  it('sums exercises across all plans', () => {
+    expect(countPlanExercises([plan(), plan({ id: 'p2' })])).toBe(2);
+    expect(countPlanExercises([{ id: 'p', type: 'Legs', name: 'Default', exercises: [] }])).toBe(0);
+    expect(countPlanExercises([])).toBe(0);
+    expect(countPlanExercises(null)).toBe(0);
+  });
+});
+
+describe('isPlanWipe (data-loss guard)', () => {
+  it('is true when desired is empty but the reference had exercises', () => {
+    expect(isPlanWipe({ desiredExerciseCount: 0, baselineExerciseCount: 7 })).toBe(true);
+  });
+  it('is false when the desired state still has exercises (normal edit)', () => {
+    expect(isPlanWipe({ desiredExerciseCount: 5, baselineExerciseCount: 7 })).toBe(false);
+  });
+  it('is false when the reference was also empty (nothing to wipe)', () => {
+    expect(isPlanWipe({ desiredExerciseCount: 0, baselineExerciseCount: 0 })).toBe(false);
+  });
+  it('blocks the real wipe: empty cache over a populated server plan', () => {
+    const cached = snapshotPlans([{ id: 'p1', type: 'Pull', name: 'Default', exercises: [] }]);
+    const server = snapshotPlans([plan({ id: 'p1', type: 'Pull' })]);
+    // diff would delete the server exercise...
+    expect(diffPlanOps(cached, server).exDeletes.length).toBe(1);
+    // ...but the guard flags it as a wipe, so PlansProvider adopts the server instead.
+    expect(
+      isPlanWipe({
+        desiredExerciseCount: countPlanExercises([{ exercises: [] }]),
+        baselineExerciseCount: server.exercises.size,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('wouldDropLocalPlanExercises (auth-flap guard)', () => {
+  it('is true when the server copy has fewer exercises than un-synced local', () => {
+    expect(wouldDropLocalPlanExercises({ serverExerciseCount: 0, desiredExerciseCount: 7 })).toBe(true);
+    expect(wouldDropLocalPlanExercises({ serverExerciseCount: 3, desiredExerciseCount: 7 })).toBe(true);
+  });
+  it('is false when counts match (legit out-of-band CLI edit) or server has more', () => {
+    expect(wouldDropLocalPlanExercises({ serverExerciseCount: 7, desiredExerciseCount: 7 })).toBe(false);
+    expect(wouldDropLocalPlanExercises({ serverExerciseCount: 9, desiredExerciseCount: 7 })).toBe(false);
+  });
+  it('is false when there is nothing local to protect', () => {
+    expect(wouldDropLocalPlanExercises({ serverExerciseCount: 0, desiredExerciseCount: 0 })).toBe(false);
   });
 });

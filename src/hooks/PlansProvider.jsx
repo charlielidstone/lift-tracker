@@ -28,7 +28,11 @@ import {
   snapshotPlans,
   snapshotToRows,
   rowsToSnapshot,
+  countPlanExercises,
+  isPlanWipe,
+  wouldDropLocalPlanExercises,
 } from '@/lib/planSyncDiff';
+import { isSignedOutMidSession } from '@/lib/syncDiff';
 import {
   createPlan,
   deletePlan,
@@ -48,6 +52,8 @@ const NEW_PLAN_EXERCISE = { targetSets: 3, repMin: 8, repMax: 12, rpe: DEFAULT_S
 export function PlansProvider({ children }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const REQUIRE_AUTH = import.meta.env.VITE_REQUIRE_AUTH === 'true';
+  const signedOutMidSession = isSignedOutMidSession({ authRequired: REQUIRE_AUTH, userId });
 
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(isSupabaseConfigured);
@@ -60,6 +66,10 @@ export function PlansProvider({ children }) {
   const plansRef = useRef(plans); // latest desired state for reconnect flush
   const hydratedRef = useRef(false);
   const timerRef = useRef(null);
+  const signedOutRef = useRef(signedOutMidSession); // for the stable flush callback
+  useEffect(() => {
+    signedOutRef.current = signedOutMidSession;
+  }, [signedOutMidSession]);
   useEffect(() => {
     plansRef.current = plans;
   }, [plans]);
@@ -91,6 +101,13 @@ export function PlansProvider({ children }) {
     hydratedRef.current = true;
 
     (async () => {
+      // Auth-flap guard: if the session dropped mid-use, DON'T hit the server — an
+      // unauthenticated fetch returns an empty/forbidden copy that would overwrite
+      // un-synced local plan edits. Keep the cache; reconcile when auth returns.
+      if (signedOutMidSession) {
+        if (!cancelled) setLoading(false);
+        return;
+      }
       try {
         const data = await fetchPlans();
         if (cancelled) return;
@@ -99,7 +116,31 @@ export function PlansProvider({ children }) {
         const localEdits = cached
           ? hasPendingPlanOps(snapshotPlans(cached), savedRef.current)
           : false;
-        if (!localEdits) setPlans(data);
+        const serverExCount = countPlanExercises(data);
+        const cachedExCount = countPlanExercises(cached);
+        // Self-heal: cached collapsed to empty while the server still has plan
+        // exercises = the poisoned-cache wipe (what emptied Pull/Legs/Lower), NOT a
+        // real edit — adopt the server instead of keeping the empty cache.
+        const planWipe = cached
+          ? isPlanWipe({ desiredExerciseCount: cachedExCount, baselineExerciseCount: serverExCount })
+          : false;
+        if (planWipe) {
+          console.error('[PlansProvider] recovered a plan wipe from cache — adopting server copy');
+        }
+        // Auth-flap guard: if the server copy has FEWER exercises than the un-synced
+        // local plans, a dropped/partial session is about to wipe local edits. Refuse
+        // to adopt — keep local; the debounced flush re-pushes them.
+        const serverDrops = wouldDropLocalPlanExercises({
+          serverExerciseCount: serverExCount,
+          desiredExerciseCount: cachedExCount,
+        });
+        if (serverDrops) {
+          console.error(
+            `[PlansProvider] BLOCKED a plan wipe: server has fewer exercises (${serverExCount}) ` +
+              `than un-synced local (${cachedExCount}) — keeping local, will re-push.`,
+          );
+        }
+        if ((!localEdits || planWipe) && !serverDrops) setPlans(data);
         commitSynced(snapshotPlans(data));
       } catch (e) {
         // Offline / error: keep the cached copy (never lose local edits).
@@ -111,11 +152,18 @@ export function PlansProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [userId, commitSynced]);
+  }, [userId, commitSynced, signedOutMidSession]);
 
   // ── Flush pending ops to the server (debounce + reconnect) ──
   const flush = useCallback(async () => {
     if (!isSupabaseConfigured) return { ok: true, pending: false };
+    // Auth-flap guard: never write while signed out mid-session — an unauthenticated
+    // write fails/partially lands and could advance the baseline past the server.
+    // Keep the outbox; the reconnect/next-edit retry drains it once auth returns.
+    if (signedOutRef.current) {
+      setPendingSync(hasPendingPlanOps(snapshotPlans(plansRef.current), savedRef.current));
+      return { ok: false, pending: true, reason: 'signed-out' };
+    }
     const desired = snapshotPlans(plansRef.current);
     const { planInserts, planDeletes, exInserts, exUpdates, exDeletes } = diffPlanOps(
       desired,
@@ -130,6 +178,24 @@ export function PlansProvider({ children }) {
     ) {
       setPendingSync(false);
       return { ok: true, pending: false };
+    }
+    // Data-loss guard: refuse to empty every plan when the desired state has NO
+    // exercises but the baseline still did (poisoned cache). This is the wipe that
+    // emptied Pull/Legs/Lower server-side — never run it; a reload re-adopts the server.
+    if (
+      isPlanWipe({
+        desiredExerciseCount: desired.exercises.size,
+        baselineExerciseCount: savedRef.current.exercises.size,
+      }) &&
+      (exDeletes.length > 0 || planDeletes.length > 0)
+    ) {
+      console.error(
+        '[PlansProvider] BLOCKED a destructive flush: refusing to empty all plans ' +
+          `(${exDeletes.length} exercise + ${planDeletes.length} plan deletes). ` +
+          'Reload to re-adopt the server copy.',
+      );
+      setPendingSync(false);
+      return { ok: false, pending: false, reason: 'blocked-wipe' };
     }
     try {
       // FK-safe order: create plans → insert/update exercises → delete exercises

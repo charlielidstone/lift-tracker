@@ -82,6 +82,41 @@ export function diffPlanOps(desired, synced) {
   return { planInserts, planDeletes, exInserts, exUpdates, exDeletes };
 }
 
+// Total plan_exercises across an array of UI plans (each p.exercises[]).
+export function countPlanExercises(plans) {
+  return (plans ?? []).reduce((n, p) => n + (p.exercises?.length ?? 0), 0);
+}
+
+// ── Data-loss guards (mirror syncDiff.js's workout guards for the plan outbox) ──
+//
+// The plan outbox is the SAME empty-desired wipe class that caused the workout
+// data-loss incidents: a device whose cached DESIRED plans collapse to empty while
+// the synced baseline / server still has exercises will diffPlanOps → exDeletes +
+// planDeletes → the flush wipes every plan server-side (what emptied Pull/Legs/Lower).
+// These pure predicates let PlansProvider refuse that, exactly like useWorkout does.
+
+// True when the desired plan state has NO exercises while the reference (synced
+// baseline or server copy) still DOES — the poisoned-cache / wipe fingerprint.
+// Used two ways in PlansProvider:
+//   • reconcile: if it holds for cached-desired vs the SERVER, ADOPT the server
+//     (self-heal) instead of treating the empty cache as a real local edit;
+//   • flush: if it holds for desired vs the synced baseline, REFUSE the deletes.
+// A user emptying ONE plan while others keep exercises has desiredExerciseCount > 0,
+// so the guard does not fire on normal editing.
+export function isPlanWipe({ desiredExerciseCount, baselineExerciseCount }) {
+  return desiredExerciseCount === 0 && baselineExerciseCount > 0;
+}
+
+// Auth-flap guard (mirrors wouldDropLocalSets). True when adopting the server copy
+// would REDUCE a non-empty local plan state to fewer exercises — e.g. an
+// empty/partial UNauthenticated fetch (dropped session) about to overwrite plan
+// edits that haven't synced. Reconcile refuses to adopt; the flush re-pushes local.
+// A same-count out-of-band edit (legit CLI/admin change) has equal counts, so the
+// guard stays false and the server is still adopted.
+export function wouldDropLocalPlanExercises({ serverExerciseCount, desiredExerciseCount }) {
+  return desiredExerciseCount > 0 && serverExerciseCount < desiredExerciseCount;
+}
+
 // True when the outbox is non-empty (there are un-synced local edits).
 export function hasPendingPlanOps(desired, synced) {
   const d = diffPlanOps(desired, synced);
