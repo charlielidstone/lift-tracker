@@ -47,7 +47,7 @@ const SAVE_DEBOUNCE_MS = 700;
 
 // Defaults for a freshly-added plan exercise: 3 sets, 8–12 reps, RPE from the
 // shared set default. Charlie edits from here.
-const NEW_PLAN_EXERCISE = { targetSets: 3, repMin: 8, repMax: 12, rpe: DEFAULT_SET.rpe };
+const NEW_PLAN_EXERCISE = { targetSets: 3, repMin: 8, repMax: 12, rpe: DEFAULT_SET.rpe, supersetGroup: null };
 
 export function PlansProvider({ children }) {
   const { user } = useAuth();
@@ -209,6 +209,7 @@ export function PlansProvider({ children }) {
           rep_max: row.repMax,
           target_rpe: row.rpe,
           position: row.position,
+          superset_group: row.supersetGroup,
         });
       }
       for (const id of exDeletes) await deletePlanExercise(id);
@@ -295,6 +296,23 @@ export function PlansProvider({ children }) {
     );
   }, []);
 
+  // Assign a plan exercise to a superset group (label like 'A'/'B', or null to
+  // ungroup). Exercises in the same plan sharing a non-null tag are a superset.
+  const setSupersetGroup = useCallback((planId, peId, group) => {
+    setPlans((prev) =>
+      prev.map((p) =>
+        p.id === planId
+          ? {
+              ...p,
+              exercises: p.exercises.map((e) =>
+                e.id === peId ? { ...e, supersetGroup: group ?? null } : e,
+              ),
+            }
+          : p,
+      ),
+    );
+  }, []);
+
   return (
     <PlansContext.Provider
       value={{
@@ -306,6 +324,7 @@ export function PlansProvider({ children }) {
         addExerciseToPlan,
         updatePlanExercise,
         removePlanExercise,
+        setSupersetGroup,
       }}
     >
       {children}

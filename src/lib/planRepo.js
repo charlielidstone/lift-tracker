@@ -31,18 +31,32 @@ function toUiExercise(row) {
     repMax: row.rep_max,
     rpe: row.target_rpe == null ? null : Number(row.target_rpe),
     position: row.position,
+    supersetGroup: row.superset_group ?? null,
   };
 }
 
 // Fetch every plan for the current user, each with its exercises (editor order).
+// `superset_group` (migration 014) is selected when present; if the column hasn't
+// been migrated yet the select 400s, so we retry WITHOUT it and degrade to
+// standalone (supersetGroup null) — plan loading never breaks on deploy order.
+const PLAN_SELECT = (withSuperset) =>
+  `id, type, name, plan_exercises(id, exercise_id, target_sets, rep_min, rep_max, target_rpe, position${
+    withSuperset ? ', superset_group' : ''
+  }, exercises(name, muscle_group))`;
+
+function isMissingColumnError(error) {
+  return (
+    error?.code === '42703' || // postgres undefined_column
+    /superset_group/.test(error?.message ?? '')
+  );
+}
+
 export async function fetchPlans() {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase
-    .from('plans')
-    .select(
-      'id, type, name, plan_exercises(id, exercise_id, target_sets, rep_min, rep_max, target_rpe, position, exercises(name, muscle_group))',
-    )
-    .order('type');
+  let { data, error } = await supabase.from('plans').select(PLAN_SELECT(true)).order('type');
+  if (error && isMissingColumnError(error)) {
+    ({ data, error } = await supabase.from('plans').select(PLAN_SELECT(false)).order('type'));
+  }
   if (error) throw error;
   return data.map((p) => ({
     id: p.id,
@@ -77,6 +91,7 @@ export async function insertPlanExercise({
   repMax,
   rpe,
   position,
+  supersetGroup = null,
 }) {
   if (!isSupabaseConfigured) throw new Error('not configured');
   const { error } = await supabase.from('plan_exercises').insert({
@@ -88,6 +103,7 @@ export async function insertPlanExercise({
     rep_max: repMax,
     target_rpe: rpe,
     position,
+    superset_group: supersetGroup,
   });
   if (error) throw error;
 }

@@ -23,10 +23,11 @@ import { useWorkoutContext } from '@/hooks/WorkoutProvider';
 import { useSchedule } from '@/hooks/ScheduleProvider';
 import { BOUNDS, STEP, WORKOUT_TYPES } from '@/lib/defaults';
 import { REST } from '@/lib/schedule';
+import { buildSupersetLayout, SUPERSET_LABELS } from '@/lib/supersets';
 
 const SETS_BOUNDS = { min: 1, max: 12 };
 
-function PlanExerciseRow({ planId, exercise, onUpdate, onRemove, readOnly }) {
+function PlanExerciseRow({ planId, exercise, onUpdate, onRemove, onSetGroup, readOnly }) {
   // Which stat is expanded into a Stepper (only one at a time). null = all collapsed.
   const [activeField, setActiveField] = useState(null);
   const rowRef = useRef(null);
@@ -123,12 +124,38 @@ function PlanExerciseRow({ planId, exercise, onUpdate, onRemove, readOnly }) {
           readOnly={readOnly}
         />
       </div>
+      {!readOnly && (
+        <div className="mt-2 flex items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Superset</span>
+          {[null, ...SUPERSET_LABELS].map((g) => {
+            const selected = (exercise.supersetGroup ?? null) === g;
+            return (
+              <button
+                key={g ?? 'none'}
+                type="button"
+                aria-label={g ? `Superset ${g}` : 'No superset'}
+                aria-pressed={selected}
+                onClick={() => onSetGroup(g)}
+                className={cn(
+                  'min-w-7 rounded-md border px-2 py-0.5 text-xs font-medium',
+                  selected
+                    ? 'border-foreground bg-foreground text-background'
+                    : 'border-border text-muted-foreground hover:bg-muted',
+                )}
+              >
+                {g ?? '—'}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </li>
   );
 }
 
 function PlanTypeCard({ type }) {
-  const { getPlan, addExerciseToPlan, updatePlanExercise, removePlanExercise } = usePlans();
+  const { getPlan, addExerciseToPlan, updatePlanExercise, removePlanExercise, setSupersetGroup } =
+    usePlans();
   const { library, favorites } = useWorkoutContext();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -187,16 +214,32 @@ function PlanTypeCard({ type }) {
 
           {exercises.length > 0 && (
             <ul className="flex flex-col gap-2">
-              {exercises.map((ex) => (
-                <PlanExerciseRow
-                  key={ex.id}
-                  planId={plan.id}
-                  exercise={ex}
-                  onUpdate={updatePlanExercise}
-                  onRemove={() => removePlanExercise(plan.id, ex.id)}
-                  readOnly={!editing}
-                />
-              ))}
+              {buildSupersetLayout(exercises).map((b) => {
+                const rowFor = (ex) => (
+                  <PlanExerciseRow
+                    key={ex.id}
+                    planId={plan.id}
+                    exercise={ex}
+                    onUpdate={updatePlanExercise}
+                    onRemove={() => removePlanExercise(plan.id, ex.id)}
+                    onSetGroup={(g) => setSupersetGroup(plan.id, ex.id, g)}
+                    readOnly={!editing}
+                  />
+                );
+                return b.isSuperset ? (
+                  <li
+                    key={b.key}
+                    className="rounded-lg border border-dashed border-border/70 p-1.5"
+                  >
+                    <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Superset {b.label}
+                    </p>
+                    <ul className="flex flex-col gap-2">{b.items.map(rowFor)}</ul>
+                  </li>
+                ) : (
+                  rowFor(b.items[0])
+                );
+              })}
             </ul>
           )}
 

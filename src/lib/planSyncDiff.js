@@ -21,6 +21,7 @@ export function snapshotPlans(plans) {
         repMax: ex.repMax,
         rpe: ex.rpe ?? null,
         position: ex.position ?? i,
+        supersetGroup: ex.supersetGroup ?? null,
       });
     });
   }
@@ -35,7 +36,8 @@ export function planExerciseChanged(a, b) {
     a.rpe !== b.rpe ||
     a.position !== b.position ||
     a.exerciseId !== b.exerciseId ||
-    a.planId !== b.planId
+    a.planId !== b.planId ||
+    a.supersetGroup !== b.supersetGroup
   );
 }
 

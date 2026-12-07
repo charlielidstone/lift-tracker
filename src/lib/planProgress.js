@@ -90,6 +90,7 @@ export function exerciseProgress(planExercise, loggedSets = [], priorSets = []) 
     repMin: planExercise.repMin,
     repMax: planExercise.repMax,
     rpe: planExercise.rpe,
+    supersetGroup: planExercise.supersetGroup ?? null,
     doneSets,
     remaining: Math.max(0, planExercise.targetSets - doneSets),
     met,
