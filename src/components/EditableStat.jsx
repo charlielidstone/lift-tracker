@@ -80,6 +80,16 @@ export function EditableStat({
     onActivate();
   };
 
+  // Same as handleClick but for the Stepper's value button (collapse on tap),
+  // so a long-press on the OPEN stepper opens the keypad instead of collapsing.
+  const handleValueClick = () => {
+    if (heldRef.current) {
+      heldRef.current = false;
+      return;
+    }
+    onActivate();
+  };
+
   const commit = () => {
     const next = parse?.(draft);
     if (next != null) onChange(next);
@@ -150,7 +160,11 @@ export function EditableStat({
             min={min}
             max={max}
             onChange={onChange}
-            onValueClick={onActivate}
+            onValueClick={handleValueClick}
+            onValuePointerDown={canType ? startHold : undefined}
+            onValuePointerUp={canType ? cancelHold : undefined}
+            onValuePointerLeave={canType ? cancelHold : undefined}
+            onValuePointerCancel={canType ? cancelHold : undefined}
             valueClassName="text-xl font-semibold"
           />
         </div>

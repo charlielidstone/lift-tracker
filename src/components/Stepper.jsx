@@ -22,7 +22,20 @@ import { Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { clamp } from '@/lib/clamp';
 
-export function Stepper({ label, value, step, min, max, onChange, onValueClick, valueClassName = '' }) {
+export function Stepper({
+  label,
+  value,
+  step,
+  min,
+  max,
+  onChange,
+  onValueClick,
+  valueClassName = '',
+  onValuePointerDown,
+  onValuePointerUp,
+  onValuePointerLeave,
+  onValuePointerCancel,
+}) {
   return (
     <div className="flex items-center justify-center gap-2 bg-muted px-3 py-2 w-fit rounded-2xl shadow-lg">
       <Button
@@ -36,6 +49,10 @@ export function Stepper({ label, value, step, min, max, onChange, onValueClick, 
       <button
         type="button"
         onClick={onValueClick}
+        onPointerDown={onValuePointerDown}
+        onPointerUp={onValuePointerUp}
+        onPointerLeave={onValuePointerLeave}
+        onPointerCancel={onValuePointerCancel}
         aria-label={onValueClick ? `Collapse ${label}` : undefined}
         className="w-15 flex justify-center items-center"
       >
