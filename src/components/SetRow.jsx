@@ -23,6 +23,7 @@ import { EditableStat } from '@/components/EditableStat';
 import { Button } from '@/components/ui/button';
 import { STEP, BOUNDS } from '@/lib/defaults';
 import { weightStepsToAdd } from '@/lib/planProgress';
+import { showsWeightNudge, weightFieldLabel, weightFieldMin } from '@/lib/logType';
 import { useSettings } from '@/hooks/SettingsProvider';
 import {
   fromDisplayWeight,
@@ -33,13 +34,17 @@ import {
   weightStep,
 } from '@/lib/units';
 
-export function SetRow({ set, onChange, onDelete, index, planExercise, readOnly }) {
+export function SetRow({ set, onChange, onDelete, index, planExercise, readOnly, logType }) {
   const { unit } = useSettings();
   // Weight is stored in lb; show + step it in the chosen unit, convert back on edit.
-  const wBounds = weightBounds(BOUNDS.weight, unit);
+  // log_type reinterprets the weight field: weighted = load, bodyweight = +added,
+  // assisted = −assist (floor 0, unit label gets a +/− sign — see logType.js).
+  const wBounds = { ...weightBounds(BOUNDS.weight, unit), min: weightFieldMin(logType, 0) };
+  const wLabel = weightFieldLabel(logType, unitLabel(unit));
   // Did this set come in under the plan's target RPE? If so, nudge it heavier next
   // time (purely RPE-driven — see planProgress.weightStepsToAdd). 0 = no nudge.
-  const addSteps = weightStepsToAdd(set, planExercise);
+  // Suppressed for assisted exercises, where "add weight" means MORE help (wrong way).
+  const addSteps = showsWeightNudge(logType) ? weightStepsToAdd(set, planExercise) : 0;
   // Which stat is expanded into a Stepper (only one at a time). null = all collapsed.
   const [activeField, setActiveField] = useState(null);
   const rowRef = useRef(null);
@@ -61,7 +66,7 @@ export function SetRow({ set, onChange, onDelete, index, planExercise, readOnly 
     <div ref={rowRef} className="flex justify-start items-center gap-2 m-1">
       <span className="w-5 shrink-0">{index}.</span>
       <EditableStat
-        label={unitLabel(unit)}
+        label={wLabel}
         value={toDisplayWeight(set.weight, unit)}
         step={weightStep(unit)}
         min={wBounds.min}

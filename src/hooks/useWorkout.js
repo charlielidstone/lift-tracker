@@ -48,8 +48,10 @@ import {
   insertSet,
   setWorkoutFinished as persistWorkoutFinished,
   setWorkoutType as persistWorkoutType,
+  updateExerciseLogType,
   updateSet,
 } from '@/lib/workoutRepo';
+import { defaultSetWeight } from '@/lib/logType';
 
 const SAVE_DEBOUNCE_MS = 700;
 const newSet = () => ({ id: crypto.randomUUID(), ...DEFAULT_SET });
@@ -420,10 +422,12 @@ export function useWorkout() {
       // When the exercise is in today's plan, nudge that opening weight up if last
       // session's first set came in under the plan's target RPE (suggestSetWeight).
       const last = lastSetFor(historyRef.current, exId);
-      const weight =
+      const smart =
         planExercise && last
           ? suggestSetWeight(last, planExercise, STEP.weight)
           : defaultWeightFor(historyRef.current, exId, DEFAULT_SET.weight);
+      // Bodyweight/assisted exercises open at 0 (no belt / no assist), not a barbell number.
+      const weight = defaultSetWeight(libraryExercise.log_type, smart);
       const entry = {
         id: crypto.randomUUID(),
         exerciseId: exId,
@@ -440,11 +444,11 @@ export function useWorkout() {
   // Case-insensitive dedupe against the existing library (reuses the match
   // instead of duplicating). Returns the library row used. Online-only (DB mints id).
   const createExercise = useCallback(
-    async ({ name, muscleGroup }) => {
+    async ({ name, muscleGroup, logType = 'weighted' }) => {
       const trimmed = name.trim();
       if (!trimmed) throw new Error('Name required');
       const existing = library.find((e) => e.name.toLowerCase() === trimmed.toLowerCase());
-      const row = existing ?? (await insertExercise({ name: trimmed, muscleGroup }));
+      const row = existing ?? (await insertExercise({ name: trimmed, muscleGroup, logType }));
       setLibrary((prev) =>
         prev.some((e) => e.id === row.id)
           ? prev
@@ -495,6 +499,32 @@ export function useWorkout() {
   const updateExercise = useCallback((id, next) => {
     setExercises((prev) => prev.map((e) => (e.id === id ? next : e)));
   }, []);
+
+  // Change a library exercise's logging type (weighted/bodyweight/assisted). Optimistic +
+  // write-through cache; server write reverts local state on failure (mirrors toggleFavorite).
+  const setExerciseLogType = useCallback(
+    (exerciseId, logType) => {
+      let prevType;
+      setLibrary((prev) => {
+        const next = prev.map((e) => {
+          if (e.id !== exerciseId) return e;
+          prevType = e.log_type;
+          return { ...e, log_type: logType };
+        });
+        saveLibraryCache(userId, next);
+        return next;
+      });
+      updateExerciseLogType(exerciseId, logType).catch((e) => {
+        console.error('[useWorkout] setExerciseLogType failed (reverting)', e);
+        setLibrary((cur) => {
+          const rb = cur.map((x) => (x.id === exerciseId ? { ...x, log_type: prevType } : x));
+          saveLibraryCache(userId, rb);
+          return rb;
+        });
+      });
+    },
+    [userId],
+  );
 
   const removeExercise = useCallback((id) => {
     setExercises((prev) => prev.filter((e) => e.id !== id));
@@ -570,6 +600,7 @@ export function useWorkout() {
     setFinished,
     addExercise,
     createExercise,
+    setExerciseLogType,
     updateExercise,
     removeExercise,
     toggle,

@@ -53,6 +53,13 @@ export function WorkoutView() {
     [library],
   );
 
+  // id → log_type (weighted/bodyweight/assisted) so the SetRow renders the right
+  // weight field (hidden barbell number vs +added vs −assist). Default weighted.
+  const logTypeByExId = useMemo(
+    () => new Map((library ?? []).map((e) => [e.id, e.log_type])),
+    [library],
+  );
+
   const plan = type ? getPlan(type) : null;
 
   // exerciseId → its plan slot (target sets/reps/RPE) for the current type, so we
@@ -161,6 +168,7 @@ export function WorkoutView() {
           key={exercise.id}
           exercise={exercise}
           muscleGroup={muscleByExId.get(exercise.exerciseId)}
+          logType={logTypeByExId.get(exercise.exerciseId)}
           planExercise={planExById.get(exercise.exerciseId) ?? null}
           expanded={expandedId === exercise.id}
           onToggle={() => toggle(exercise.id)}

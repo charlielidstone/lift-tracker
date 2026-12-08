@@ -10,32 +10,67 @@
 
 import { supabase, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { localToday } from '@/lib/defaults';
+import { normalizeLogType } from '@/lib/logType';
 
 // ── Exercise library ─────────────────────────────────────────
+// `log_type` (migration 015) is selected when present; if the column hasn't been
+// migrated yet the select 400s, so we retry WITHOUT it and degrade to 'weighted'
+// (null → normalizeLogType → 'weighted'), so library loading never breaks on deploy order.
+const EXERCISE_COLS = 'id, name, muscle_group, is_custom';
+const EXERCISE_COLS_LT = `${EXERCISE_COLS}, log_type`;
+
+function isMissingLogType(error) {
+  return error?.code === '42703' || /log_type/.test(error?.message ?? '');
+}
+
 export async function fetchExercises() {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase
-    .from('exercises')
-    .select('id, name, muscle_group, is_custom')
-    .order('name');
+  let { data, error } = await supabase.from('exercises').select(EXERCISE_COLS_LT).order('name');
+  if (error && isMissingLogType(error)) {
+    ({ data, error } = await supabase.from('exercises').select(EXERCISE_COLS).order('name'));
+  }
   if (error) throw error;
   return data;
 }
 
 // Create a new library exercise owned by the current user. Returns the new row.
 // Caller should dedupe by name first (case-insensitive) — see useWorkout.createExercise.
-export async function insertExercise({ name, muscleGroup }) {
+export async function insertExercise({ name, muscleGroup, logType = 'weighted' }) {
   if (!isSupabaseConfigured) throw new Error('not configured');
   const uid = await currentUserId();
+  const row = {
+    name: name.trim(),
+    muscle_group: muscleGroup?.trim() || null,
+    is_custom: true,
+    log_type: normalizeLogType(logType),
+    ...(uid ? { user_id: uid } : {}),
+  };
+  let { data, error } = await supabase
+    .from('exercises')
+    .insert(row)
+    .select(EXERCISE_COLS_LT)
+    .single();
+  if (error && isMissingLogType(error)) {
+    // Pre-migration: drop the column and retry so create still works (degrades to weighted).
+    const { log_type: _omit, ...rest } = row;
+    ({ data, error } = await supabase
+      .from('exercises')
+      .insert(rest)
+      .select(EXERCISE_COLS)
+      .single());
+  }
+  if (error) throw error;
+  return data;
+}
+
+// Change an existing exercise's logging type. Owner-only (RLS). Returns the updated row.
+export async function updateExerciseLogType(id, logType) {
+  if (!isSupabaseConfigured) throw new Error('not configured');
   const { data, error } = await supabase
     .from('exercises')
-    .insert({
-      name: name.trim(),
-      muscle_group: muscleGroup?.trim() || null,
-      is_custom: true,
-      ...(uid ? { user_id: uid } : {}),
-    })
-    .select('id, name, muscle_group, is_custom')
+    .update({ log_type: normalizeLogType(logType) })
+    .eq('id', id)
+    .select(EXERCISE_COLS_LT)
     .single();
   if (error) throw error;
   return data;

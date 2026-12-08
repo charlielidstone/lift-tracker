@@ -45,6 +45,7 @@ import { DEFAULT_SET } from '@/lib/defaults';
 export function ExerciseCard({
   exercise,
   muscleGroup,
+  logType,
   planExercise,
   expanded,
   onToggle,
@@ -142,6 +143,7 @@ export function ExerciseCard({
               index={index + 1}
               set={set}
               planExercise={planExercise}
+              logType={logType}
               onChange={(patch) => patchSet(index, patch)}
               onDelete={() => deleteSet(index)}
               readOnly={readOnly}
