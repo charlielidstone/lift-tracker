@@ -11,6 +11,7 @@ import {
   Database,
   Image as ImageIcon,
   Info,
+  MessageSquare,
   Ruler,
   Scale,
   User,
@@ -18,6 +19,7 @@ import {
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { DataExport } from '@/components/DataExport';
+import { FeedbackForm } from '@/components/FeedbackForm';
 import { NotificationsDemo } from '@/components/NotificationsDemo';
 import { useAuth } from '@/hooks/useAuth';
 import { useSettings } from '@/hooks/SettingsProvider';
@@ -311,7 +313,9 @@ export function SettingsView() {
     { id: 'about', label: 'About', icon: Info, render: () => <AboutSetting /> },
   ];
 
-  const current = sections.find((s) => s.id === active);
+  // 'feedback' is reachable from the bottom button below, not a list row.
+  const feedbackSection = { id: 'feedback', label: 'Give feedback', render: () => <FeedbackForm /> };
+  const current = [...sections, feedbackSection].find((s) => s.id === active);
 
   if (current) {
     return (
@@ -330,16 +334,25 @@ export function SettingsView() {
   }
 
   return (
-    <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-      {sections.map((s) => (
-        <SettingRow
-          key={s.id}
-          icon={s.icon}
-          label={s.label}
-          subtitle={s.subtitle}
-          onClick={() => setActive(s.id)}
-        />
-      ))}
+    <div className="flex flex-col gap-4">
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        {sections.map((s) => (
+          <SettingRow
+            key={s.id}
+            icon={s.icon}
+            label={s.label}
+            subtitle={s.subtitle}
+            onClick={() => setActive(s.id)}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => setActive('feedback')}
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-3 py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/5 hover:text-foreground"
+      >
+        <MessageSquare className="size-4" /> Give feedback
+      </button>
     </div>
   );
 }
